@@ -3,7 +3,7 @@
   "id": "open-logs-button",
   "version": "${version}",
   "name": "Open Logs Button",
-  "description": "Adds an Open Logs Folder button to the title screen and the pause menu that opens the logs folder in your system file browser.",
+  "description": "Adds an Open Logs Folder button to the title screen and the pause menu - plain click opens your default folder, shift+click opens the folder picker. Configurable in the Mod Menu settings.",
   "authors": [
     "DragonGeode"
   ],
@@ -21,5 +21,16 @@
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.11",
     "java": ">=21"
+  },
+  "entrypoints": {
+    "client": [
+      "com.dragongeode.openlogsbutton.OpenLogsButtonClient"
+    ],
+    "modmenu": [
+      "com.dragongeode.openlogsbutton.modmenu.OpenLogsModMenuApi"
+    ]
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }
