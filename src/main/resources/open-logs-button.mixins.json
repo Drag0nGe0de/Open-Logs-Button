@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.dragongeode.openlogsbutton.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "PauseScreenLogsButtonMixin",
+    "TitleScreenLogsButtonMixin",
+    "MouseHandlerClickModsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
