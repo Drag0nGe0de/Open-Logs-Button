@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -15,20 +16,23 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class OpenLogsConfigScreen extends Screen {
 
-    private static final int ROW_W = 240;
+    private static final int ROW_W = 264;
     private static final int CTRL_H = 20;
-    private static final int HEADER_H = 10;
-    private static final int DIVIDER_GAP = 6;
-    private static final int PREVIEW_H = 12;
+    private static final int HEADER_H = 12;
+    private static final int DIVIDER_GAP = 8;
+    private static final int SECTION_GAP = 10;
     private static final int COL_GAP = 4;
-    private static final int DROP_W = 168;
+    private static final int DROP_W = 192;
     private static final int CUSTOM_W = ROW_W - DROP_W - COL_GAP;
+    private static final int TOGGLE_W = 44;
+    private static final int RESET_W = 20;
     private static final int DROP_ROW_H = 16;
     private static final int DROP_PAD = 4;
     private static final int MAX_DROPDOWN_ROWS = 7;
@@ -51,21 +55,23 @@ public final class OpenLogsConfigScreen extends Screen {
     private EditBox folderEditBox;
     private Button folderSaveButton;
     private EditBox hoverBox;
+    private Button resetHoverButton;
     private Button shiftToggle;
+    private Button doneButton;
 
     private boolean editMode = false;
     private boolean dropdownOpen = false;
     private int dropdownSel = -1;
+    private int dropdownScroll = 0;
     private int contentScroll = 0;
     private int maxScroll = 0;
 
     private int contentTop, contentBottom;
-    private int headerYFolder, headerYAppear, headerYBehave;
-    private int folderRowY, statusY, hoverRowY, toggleRowY;
+    private int headerYFolder, headerYAppear;
+    private int folderRowY, hoverRowY, toggleRowY;
 
-    private Component folderStatus = null;
-    private int folderStatusColor = OlbTheme.TEXT_DIM;
     private String editDraft = null;
+    private List<String> gameDirFolders = List.of();
 
     public OpenLogsConfigScreen(Screen parent) {
         super(Component.literal("Open Logs Button settings"));
@@ -74,7 +80,7 @@ public final class OpenLogsConfigScreen extends Screen {
 
     @Override
     protected void init() {
-        folderStatus = defaultStatus();
+        gameDirFolders = gameDirFolderNames();
         layout();
         int cx = this.width / 2 - ROW_W / 2;
 
@@ -103,11 +109,11 @@ public final class OpenLogsConfigScreen extends Screen {
                 .bounds(cx + DROP_W + COL_GAP, folderRowY, CUSTOM_W, CTRL_H).build();
         this.addRenderableWidget(folderSaveButton);
 
-        hoverBox = new EditBox(this.font, cx, hoverRowY, ROW_W, CTRL_H,
-                Component.literal("hover text"));
+        hoverBox = new EditBox(this.font, cx, hoverRowY, ROW_W - RESET_W - COL_GAP,
+                CTRL_H, Component.literal("hover text"));
         hoverBox.setMaxLength(64);
         hoverBox.setValue(LogsSettings.getHoverText());
-        hoverBox.setHint(Component.literal("Open Logs Folder"));
+        hoverBox.setHint(Component.literal(LogsSettings.DEFAULT_HOVER_TEXT));
         hoverBox.setResponder(v -> {
             try {
                 LogsSettings.setHoverText(v);
@@ -116,6 +122,11 @@ public final class OpenLogsConfigScreen extends Screen {
             }
         });
         this.addRenderableWidget(hoverBox);
+
+        resetHoverButton = Button.builder(Component.empty(), b -> resetHoverText())
+                .bounds(cx + ROW_W - RESET_W, hoverRowY, RESET_W, CTRL_H).build();
+        resetHoverButton.setTooltip(Tooltip.create(Component.literal("Reset to default")));
+        this.addRenderableWidget(resetHoverButton);
 
         shiftToggle = this.addRenderableWidget(Button.builder(
                 Component.literal(shiftLabel()),
@@ -128,9 +139,9 @@ public final class OpenLogsConfigScreen extends Screen {
                     if (b != null) {
                         b.setMessage(Component.literal(shiftLabel()));
                     }
-                }).bounds(cx, toggleRowY, ROW_W, CTRL_H).build());
+                }).bounds(cx + ROW_W - TOGGLE_W, toggleRowY, TOGGLE_W, CTRL_H).build());
 
-        this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE,
+        doneButton = this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE,
                         b -> onClose())
                 .bounds(this.width / 2 - 100, this.height - 26, 200, 20).build());
 
@@ -140,19 +151,15 @@ public final class OpenLogsConfigScreen extends Screen {
     private void layout() {
         contentTop = Math.max(34, this.height / 2 - 76);
         int y = contentTop;
+        toggleRowY = y;
+        y += CTRL_H + SECTION_GAP;
         headerYFolder = y;
         y += HEADER_H + DIVIDER_GAP;
         folderRowY = y;
-        y += CTRL_H;
-        statusY = y + 1;
-        y += PREVIEW_H;
+        y += CTRL_H + SECTION_GAP;
         headerYAppear = y;
         y += HEADER_H + DIVIDER_GAP;
         hoverRowY = y;
-        y += CTRL_H;
-        headerYBehave = y;
-        y += HEADER_H + DIVIDER_GAP;
-        toggleRowY = y;
         y += CTRL_H;
         contentBottom = y;
         maxScroll = Math.max(0, contentBottom - bandBottom());
@@ -174,6 +181,7 @@ public final class OpenLogsConfigScreen extends Screen {
         applyPos(folderEditBox, folderRowY, editMode);
         applyPos(folderSaveButton, folderRowY, editMode);
         applyPos(hoverBox, hoverRowY, true);
+        applyPos(resetHoverButton, hoverRowY, true);
         applyPos(shiftToggle, toggleRowY, true);
     }
 
@@ -197,26 +205,8 @@ public final class OpenLogsConfigScreen extends Screen {
         }
     }
 
-    private String previewPath() {
-        try {
-            Path p = LogsOpener.resolveDefaultFolder();
-            return "opens " + p;
-        } catch (Throwable t) {
-            try {
-                return "opens " + LogsOpener.gameDir().resolve("logs");
-            } catch (Throwable t2) {
-                return "opens the game directory's logs folder";
-            }
-        }
-    }
-
     private String shiftLabel() {
-        return "Shift+click opens the folder picker: "
-                + (LogsSettings.isShiftClickOpen() ? "ON" : "OFF");
-    }
-
-    private Component defaultStatus() {
-        return Component.literal("pick a folder, or Custom... to type one");
+        return LogsSettings.isShiftClickOpen() ? "ON" : "OFF";
     }
 
 
@@ -226,21 +216,50 @@ public final class OpenLogsConfigScreen extends Screen {
         for (String k : KNOWN_FOLDERS) {
             out.add(new DropEntry(k, k));
         }
-        if (cur != null && KNOWN_FOLDERS.stream().noneMatch(k -> k.equals(cur))) {
-            out.add(new DropEntry(cur + " (current)", cur));
+        for (String name : gameDirFolders) {
+            if (out.stream().noneMatch(e -> e.value().equalsIgnoreCase(name))) {
+                out.add(new DropEntry(name, name));
+            }
+        }
+        if (cur != null && out.stream().noneMatch(e -> e.value().equalsIgnoreCase(cur))) {
+            out.add(new DropEntry(cur, cur));
         }
         return out;
     }
 
-    private int dropdownRowCount() {
-        int shown = Math.min(dropdownEntries().size(), MAX_DROPDOWN_ROWS - 1);
-        return shown + 1;
+    private int dropdownVisibleEntries() {
+        return Math.min(dropdownEntries().size(), MAX_DROPDOWN_ROWS);
+    }
+
+    private int dropdownMaxScroll() {
+        return Math.max(0,
+                (dropdownEntries().size() - dropdownVisibleEntries()) * DROP_ROW_H);
+    }
+
+    private List<String> gameDirFolderNames() {
+        List<String> out = new ArrayList<>();
+        try {
+            Path gameDir = LogsOpener.gameDir();
+            if (gameDir != null && Files.isDirectory(gameDir)) {
+                try (var stream = Files.list(gameDir)) {
+                    for (Path p : stream.toList()) {
+                        if (Files.isDirectory(p)) {
+                            out.add(p.getFileName().toString());
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOGGER_UI.debug("could not list the game directory", t);
+        }
+        out.sort(String.CASE_INSENSITIVE_ORDER);
+        return out;
     }
 
     private DropGeom dropGeom() {
         int cx = this.width / 2 - ROW_W / 2;
-        int rows = dropdownRowCount();
-        int h = rows * DROP_ROW_H + DROP_PAD * 2 + 2;
+        int rows = dropdownVisibleEntries();
+        int h = rows * DROP_ROW_H + DROP_PAD * 2;
         int below = folderRowY - contentScroll + CTRL_H + 2;
         int above = folderRowY - contentScroll - h - 2;
         int top;
@@ -257,6 +276,7 @@ public final class OpenLogsConfigScreen extends Screen {
     private void openDropdown() {
         dropdownOpen = true;
         dropdownSel = -1;
+        dropdownScroll = 0;
         this.setFocused(null);
     }
 
@@ -268,66 +288,64 @@ public final class OpenLogsConfigScreen extends Screen {
     private void renderDropdown(GuiGraphics gg, int mx, int my) {
         DropGeom g = dropGeom();
         List<DropEntry> entries = dropdownEntries();
-        int shownEntries = g.rows() - 1;
+        dropdownScroll = Mth.clamp(dropdownScroll, 0, dropdownMaxScroll());
+        int first = dropdownScroll / DROP_ROW_H;
         String cur = currentFolderSafe();
+        boolean scrolled = dropdownMaxScroll() > 0;
+        int textAvailW = g.w() - (scrolled ? 20 : 12);
 
         gg.fill(g.x(), g.y(), g.x() + g.w(), g.y() + g.h(), OlbTheme.BG_DARK);
         OlbTheme.drawPanel(gg, g.x(), g.y(), g.w(), g.h());
         gg.enableScissor(g.x(), g.y() + 1, g.x() + g.w(), g.y() + g.h() - 1);
 
-        for (int i = 0; i < g.rows(); i++) {
-            int ry = g.listTop() + i * DROP_ROW_H;
-            boolean custom = i == shownEntries;
-            if (custom) {
-                gg.fill(g.x() + 2, ry - 2, g.x() + g.w() - 2, ry - 1, OlbTheme.BORDER);
-            }
-
+        for (int row = 0; row < g.rows(); row++) {
+            int idx = first + row;
+            if (idx >= entries.size()) break;
+            DropEntry e = entries.get(idx);
+            int ry = g.listTop() + row * DROP_ROW_H;
             boolean hovered = mx >= g.x() && mx < g.x() + g.w()
                     && my >= ry && my < ry + DROP_ROW_H;
-            if (hovered || i == dropdownSel) {
+            if (hovered || idx == dropdownSel) {
                 gg.fill(g.x() + 2, ry, g.x() + g.w() - 2, ry + DROP_ROW_H,
                         OlbTheme.ROW_HOVER);
             }
-
-            DropEntry e = custom ? null : entries.get(i);
-            String label = custom ? "Custom..." : e.label();
             int textColor = OlbTheme.TEXT_PRIMARY;
-            if (custom) {
-                textColor = hovered || i == dropdownSel
-                        ? OlbTheme.TEXT_PRIMARY : OlbTheme.TEXT_DIM;
-            } else if (e.value() != null && e.value().equals(cur)) {
+            if (e.value() != null && e.value().equals(cur)) {
                 gg.fill(g.x() + 2, ry + 2, g.x() + 4, ry + DROP_ROW_H - 2,
                         OlbTheme.ACCENT);
                 textColor = OlbTheme.ACCENT;
             }
-            String shown = trimTail(label, g.w() - 16);
-            gg.drawString(this.font, shown, g.x() + 8,
+            gg.drawString(this.font, trimTail(e.label(), textAvailW), g.x() + 8,
                     ry + (DROP_ROW_H - this.font.lineHeight) / 2 + 1, textColor, false);
         }
+
         gg.disableScissor();
+
+        if (scrolled) {
+            int barX = g.x() + g.w() - 6;
+            int trackTop = g.y() + 2;
+            int trackH = g.h() - 4;
+            int thumbH = Math.max(12, (int) (trackH * Math.max(0.25f,
+                    (float) trackH / (float) (trackH + dropdownMaxScroll()))));
+            int thumbY = trackTop + (int) ((trackH - thumbH)
+                    * ((float) dropdownScroll / dropdownMaxScroll()));
+            gg.fill(barX, trackTop, barX + 3, trackTop + trackH, OlbTheme.BG_PANEL);
+            gg.fill(barX, thumbY, barX + 3, thumbY + thumbH, OlbTheme.ACCENT);
+        }
     }
 
     private void pickDropdown(int idx) {
         closeDropdown();
         List<DropEntry> entries = dropdownEntries();
-        int shownEntries = Math.min(entries.size(), MAX_DROPDOWN_ROWS - 1);
         try {
-            if (idx == shownEntries) {
-                enterEditMode();
-                return;
-            }
-            if (idx < 0 || idx >= shownEntries) return;
+            if (idx < 0 || idx >= entries.size()) return;
             String value = entries.get(idx).value();
             if (value != null && !value.isBlank()) {
                 LogsSettings.setDefaultFolder(value);
                 refreshDropButton();
-                folderStatus = defaultStatus();
-                folderStatusColor = OlbTheme.TEXT_DIM;
             }
         } catch (Throwable t) {
             LOGGER_UI.warn("dropdown pick failed", t);
-            folderStatus = Component.literal("could not save that folder");
-            folderStatusColor = OlbTheme.ACCENT_WARNING;
         }
     }
 
@@ -359,37 +377,12 @@ public final class OpenLogsConfigScreen extends Screen {
     private void exitEditMode() {
         editMode = false;
         editDraft = null;
-        folderStatus = defaultStatus();
-        folderStatusColor = OlbTheme.TEXT_DIM;
         applyPosAll();
         this.setFocused(null);
     }
 
     private void onFolderTyped(String v) {
         editDraft = v;
-        try {
-            String raw = v == null ? "" : v.strip();
-            if (raw.isEmpty()) {
-                folderStatus = Component.literal("empty = the classic logs folder");
-                folderStatusColor = OlbTheme.TEXT_DIM;
-                return;
-            }
-            String clean = LogsOpener.sanitizeFolderSubpath(raw);
-            if (clean == null) {
-                folderStatus = Component.literal(
-                        "won't save: no path climbing (..) or unsafe characters");
-                folderStatusColor = OlbTheme.ACCENT_WARNING;
-            } else if (clean.isEmpty()) {
-                folderStatus = Component.literal("only separators - will save as \"logs\"");
-                folderStatusColor = OlbTheme.TEXT_DIM;
-            } else {
-                folderStatus = Component.literal("saves as: " + clean);
-                folderStatusColor = OlbTheme.ACCENT_SUCCESS;
-            }
-        } catch (Throwable t) {
-            folderStatus = Component.literal("won't save: that input could not be checked");
-            folderStatusColor = OlbTheme.ACCENT_WARNING;
-        }
     }
 
     private void commitFolderEdit() {
@@ -401,9 +394,6 @@ public final class OpenLogsConfigScreen extends Screen {
             String raw = folderEditBox.getValue();
             String clean = LogsOpener.sanitizeFolderSubpath(raw);
             if (clean == null) {
-                folderStatus = Component.literal(
-                        "won't save: no path climbing (..) or unsafe characters");
-                folderStatusColor = OlbTheme.ACCENT_WARNING;
                 return;
             }
             String target = clean.isEmpty() ? "logs" : clean;
@@ -411,8 +401,7 @@ public final class OpenLogsConfigScreen extends Screen {
             refreshDropButton();
         } catch (Throwable t) {
             LOGGER_UI.warn("folder commit failed - keeping the old value", t);
-            folderStatus = Component.literal("could not save - kept the old folder");
-            folderStatusColor = OlbTheme.ACCENT_WARNING;
+            return;
         }
         exitEditMode();
     }
@@ -442,8 +431,18 @@ public final class OpenLogsConfigScreen extends Screen {
                     folderRowY - contentScroll + (CTRL_H - 3) / 2,
                     dropdownOpen);
         }
+        if (resetHoverButton != null && resetHoverButton.visible) {
+            drawResetIcon(gg,
+                    resetHoverButton.getX() + (RESET_W - 15) / 2,
+                    resetHoverButton.getY() + (CTRL_H - 15) / 2,
+                    resetHoverButton.isHovered()
+                            ? OlbTheme.TEXT_BRIGHT : OlbTheme.TEXT_PRIMARY);
+        }
         if (clipped) {
             gg.disableScissor();
+        }
+        if (doneButton != null) {
+            doneButton.render(gg, mouseX, mouseY, delta);
         }
 
         int cx = this.width / 2 - ROW_W / 2;
@@ -452,15 +451,10 @@ public final class OpenLogsConfigScreen extends Screen {
 
         drawHeader(gg, cx, headerYFolder - contentScroll, "FOLDER");
         drawHeader(gg, cx, headerYAppear - contentScroll, "APPEARANCE");
-        drawHeader(gg, cx, headerYBehave - contentScroll, "BEHAVIOR");
 
-        if (editMode && folderStatus != null) {
-            gg.drawString(this.font, folderStatus, cx, statusY - contentScroll,
-                    folderStatusColor, false);
-        } else {
-            gg.drawString(this.font, trimTail(previewPath(), ROW_W), cx,
-                    statusY - contentScroll, OlbTheme.TEXT_DIM, false);
-        }
+        gg.drawString(this.font, "Folder Picker (shift + click)", cx,
+                toggleRowY - contentScroll + (CTRL_H - this.font.lineHeight) / 2 + 1,
+                OlbTheme.TEXT_DIM, false);
 
         if (dropdownOpen) {
             renderDropdown(gg, mouseX, mouseY);
@@ -489,6 +483,47 @@ public final class OpenLogsConfigScreen extends Screen {
         }
     }
 
+    private void drawResetIcon(GuiGraphics gg, int x, int y, int c) {
+        drawResetGlyph(gg, x + 1, y, OlbTheme.BG_DARK);
+        drawResetGlyph(gg, x - 1, y, OlbTheme.BG_DARK);
+        drawResetGlyph(gg, x, y + 1, OlbTheme.BG_DARK);
+        drawResetGlyph(gg, x, y - 1, OlbTheme.BG_DARK);
+        drawResetGlyph(gg, x, y, c);
+    }
+
+    private void drawResetGlyph(GuiGraphics gg, int x, int y, int c) {
+        gg.fill(x + 6, y + 2, x + 11, y + 3, c);
+        gg.fill(x + 1, y + 3, x + 4, y + 4, c);
+        gg.fill(x + 5, y + 3, x + 13, y + 4, c);
+        gg.fill(x + 1, y + 4, x + 15, y + 5, c);
+        gg.fill(x + 1, y + 5, x + 7, y + 6, c);
+        gg.fill(x + 11, y + 5, x + 15, y + 6, c);
+        gg.fill(x + 1, y + 6, x + 8, y + 7, c);
+        gg.fill(x + 12, y + 6, x + 15, y + 7, c);
+        gg.fill(x + 1, y + 7, x + 9, y + 8, c);
+        gg.fill(x + 12, y + 7, x + 15, y + 8, c);
+        gg.fill(x + 1, y + 8, x + 9, y + 9, c);
+        gg.fill(x + 13, y + 8, x + 15, y + 9, c);
+        gg.fill(x + 1, y + 9, x + 8, y + 10, c);
+        gg.fill(x + 12, y + 9, x + 15, y + 10, c);
+        gg.fill(x + 1, y + 10, x + 7, y + 11, c);
+        gg.fill(x + 12, y + 10, x + 15, y + 11, c);
+        gg.fill(x + 10, y + 11, x + 14, y + 12, c);
+        gg.fill(x + 7, y + 12, x + 13, y + 13, c);
+        gg.fill(x + 7, y + 13, x + 12, y + 14, c);
+    }
+
+    private void resetHoverText() {
+        try {
+            LogsSettings.setHoverText(LogsSettings.DEFAULT_HOVER_TEXT);
+        } catch (Throwable t) {
+            LOGGER_UI.warn("hover text reset failed", t);
+        }
+        if (hoverBox != null) {
+            hoverBox.setValue(LogsSettings.DEFAULT_HOVER_TEXT);
+        }
+    }
+
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -496,23 +531,53 @@ public final class OpenLogsConfigScreen extends Screen {
         int my = (int) event.y();
         if (dropdownOpen) {
             DropGeom g = dropGeom();
+            List<DropEntry> entries = dropdownEntries();
             if (mx >= g.x() && mx < g.x() + g.w() && my >= g.y() && my < g.y() + g.h()) {
-                int idx = (my - g.listTop()) / DROP_ROW_H;
-                if (idx >= 0 && idx < g.rows()) {
-                    pickDropdown(idx);
+                boolean overBar = dropdownMaxScroll() > 0 && mx >= g.x() + g.w() - 9;
+                if (!overBar && my >= g.listTop()) {
+                    int row = (my - g.listTop()) / DROP_ROW_H;
+                    if (row >= 0 && row < g.rows()) {
+                        int idx = dropdownScroll / DROP_ROW_H + row;
+                        if (idx >= 0 && idx < entries.size()) {
+                            pickDropdown(idx);
+                        }
+                    }
                 }
             } else {
                 closeDropdown();
             }
             return true;
         }
+        EditBox clickedBox = boxUnder(mx, my);
+        if (clickedBox != null) {
+            if (this.getFocused() != clickedBox) {
+                this.setFocused(clickedBox);
+            }
+        } else if (this.getFocused() instanceof EditBox) {
+            this.setFocused(null);
+        }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    private boolean overBox(EditBox box, double px, double py) {
+        return box != null && box.visible
+                && px >= box.getX() && px < box.getX() + box.getWidth()
+                && py >= box.getY() && py < box.getY() + box.getHeight();
+    }
+
+    private EditBox boxUnder(double px, double py) {
+        if (overBox(folderEditBox, px, py)) return folderEditBox;
+        if (overBox(hoverBox, px, py)) return hoverBox;
+        return null;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY,
                                  double scrollX, double scrollY) {
         if (dropdownOpen) {
+            dropdownScroll = Mth.clamp(
+                    dropdownScroll - (int) Math.signum(scrollY) * DROP_ROW_H,
+                    0, dropdownMaxScroll());
             return true;
         }
         if (maxScroll > 0) {
@@ -532,17 +597,19 @@ public final class OpenLogsConfigScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         if (dropdownOpen) {
-            int rows = dropdownRowCount();
+            List<DropEntry> entries = dropdownEntries();
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 closeDropdown();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_DOWN) {
-                dropdownSel = Mth.clamp(dropdownSel + 1, 0, rows - 1);
+                dropdownSel = Mth.clamp(dropdownSel + 1, 0, entries.size() - 1);
+                scrollDropdownToSelection();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_UP) {
-                dropdownSel = Mth.clamp(dropdownSel - 1, 0, rows - 1);
+                dropdownSel = Mth.clamp(dropdownSel - 1, 0, entries.size() - 1);
+                scrollDropdownToSelection();
                 return true;
             }
             if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)
@@ -563,6 +630,20 @@ public final class OpenLogsConfigScreen extends Screen {
             }
         }
         return super.keyPressed(event);
+    }
+
+    private void scrollDropdownToSelection() {
+        if (dropdownSel < 0 || dropdownSel >= dropdownEntries().size()) {
+            return;
+        }
+        int rowTop = dropdownSel * DROP_ROW_H;
+        int visible = dropdownVisibleEntries() * DROP_ROW_H;
+        if (rowTop < dropdownScroll) {
+            dropdownScroll = rowTop;
+        } else if (rowTop + DROP_ROW_H > dropdownScroll + visible) {
+            dropdownScroll = Math.min(dropdownMaxScroll(),
+                    rowTop + DROP_ROW_H - visible);
+        }
     }
 
     @Override

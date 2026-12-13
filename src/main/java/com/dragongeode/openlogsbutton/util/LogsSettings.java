@@ -13,8 +13,10 @@ public final class LogsSettings {
     private static final Logger LOGGER =
             LoggerFactory.getLogger("OpenLogsButton/LogsSettings");
 
+    public static final String DEFAULT_HOVER_TEXT = "Open Logs Folder";
+
     public static String defaultFolder = "logs";
-    public static String hoverText = "Open Logs Folder";
+    public static String hoverText = DEFAULT_HOVER_TEXT;
     public static boolean shiftClickOpen = true;
 
     private static boolean loaded = false;
@@ -108,14 +110,14 @@ public final class LogsSettings {
     public static String getHoverText() {
         ensureLoaded();
         return (hoverText == null || hoverText.isBlank())
-                ? "Open Logs Folder" : hoverText;
+                ? DEFAULT_HOVER_TEXT : hoverText;
     }
 
     public static void setHoverText(String text) {
         ensureLoaded();
         if (text == null) return;
         String t = text.strip();
-        if (t.isBlank()) t = "Open Logs Folder";
+        if (t.isBlank()) t = DEFAULT_HOVER_TEXT;
         if (t.length() > 64) t = t.substring(0, 64);
         hoverText = t;
         save();
