@@ -1,0 +1,50 @@
+plugins {
+    id 'fabric-loom' version '1.17.13'
+    id 'java'
+}
+
+group = 'com.dragongeode'
+version = '1.0.1'
+
+base {
+    archivesName = 'open-logs-button'
+}
+
+repositories {
+    mavenCentral {
+        content { excludeGroup('com.terraformersmc') }
+    }
+    maven { url = 'https://maven.fabricmc.net/' }
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://maven.terraformersmc.com/releases' }
+        }
+        filter {
+            includeGroup 'com.terraformersmc'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:1.21.10"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:0.19.3"
+    modCompileOnly "com.terraformersmc:modmenu:16.0.1"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.compilerArgs += ['-Xlint:none', '-nowarn']
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': inputs.properties.version
+    }
+}
