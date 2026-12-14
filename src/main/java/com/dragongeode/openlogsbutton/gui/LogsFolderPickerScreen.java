@@ -285,7 +285,7 @@ public final class LogsFolderPickerScreen extends Screen {
             return true;
         }
 
-        if (btn == 0 && overScrollbar(mx, my)) {
+        if (btn == 1 && overScrollbar(mx, my)) {
             BarGeom bar = scrollbar();
             if (my >= bar.thumbY() && my < bar.thumbY() + bar.thumbH()) {
                 draggingThumb = true;
@@ -306,12 +306,12 @@ public final class LogsFolderPickerScreen extends Screen {
             if (index >= firstVisible && index <= lastVisible) {
                 Row hit = rows.get(index);
                 selected = index;
-                if (btn == 0) {
+                if (btn == 1) {
                     LogsOpener.openFolder(hit.folder);
                     close();
                     return true;
                 }
-                if (btn == 1) {
+                if (btn == 3) {
                     makeDefault(hit);
                     return true;
                 }
