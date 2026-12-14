@@ -11,18 +11,9 @@ base {
 }
 
 repositories {
-    mavenCentral {
-        content { excludeGroup('com.terraformersmc') }
-    }
+    mavenCentral()
     maven { url = 'https://maven.fabricmc.net/' }
-    exclusiveContent {
-        forRepository {
-            maven { url = 'https://maven.terraformersmc.com/releases' }
-        }
-        filter {
-            includeGroup 'com.terraformersmc'
-        }
-    }
+    maven { url = 'https://maven.terraformersmc.com/releases' }
 }
 
 dependencies {
