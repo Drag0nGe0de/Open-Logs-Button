@@ -19,17 +19,20 @@ public abstract class TitleScreenLogsButtonMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void openlogs$addLogsFolderButton(CallbackInfo ci) {
-        int anchorX = this.width / 2 - 124;
+        int iconX = this.width / 2 - 124;
         int rowY = this.height / 4 + 144;
+        boolean found = false;
 
         for (Object child : this.children()) {
             if (child instanceof AbstractWidget widget
-                    && widget.getX() == anchorX && widget.getHeight() <= 24) {
+                    && widget.getWidth() <= 24 && widget.getHeight() <= 24
+                    && (!found || widget.getX() < iconX)) {
+                iconX = widget.getX();
                 rowY = widget.getY();
-                break;
+                found = true;
             }
         }
 
-        this.addRenderableWidget(LogsFolderButton.create(anchorX - 24, rowY));
+        this.addRenderableWidget(LogsFolderButton.create(iconX - 24, rowY));
     }
 }
