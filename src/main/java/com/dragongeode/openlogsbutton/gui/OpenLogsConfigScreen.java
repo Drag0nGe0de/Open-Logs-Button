@@ -46,6 +46,7 @@ public final class OpenLogsConfigScreen extends Screen {
     private record DropEntry(String label, String value) { }
 
     private record DropGeom(int x, int y, int w, int h, int listTop, int rows) { }
+    private record DropBar(int trackTop, int trackH, int thumbY, int thumbH) { }
 
     private final Screen parent;
 
@@ -62,6 +63,8 @@ public final class OpenLogsConfigScreen extends Screen {
     private boolean dropdownOpen = false;
     private int dropdownSel = -1;
     private int dropdownScroll = 0;
+    private boolean dropdownDragging = false;
+    private int dropdownDragOffset = 0;
     private int contentScroll = 0;
     private int maxScroll = 0;
 
@@ -270,6 +273,17 @@ public final class OpenLogsConfigScreen extends Screen {
             top = Math.clamp(below, bandTop(), Math.max(bandTop(), bandBottom() - h));
         }
         return new DropGeom(cx, top, ROW_W, h, top + DROP_PAD, rows);
+    }
+
+    private DropBar dropBar() {
+        DropGeom g = dropGeom();
+        int trackTop = g.y() + 2;
+        int trackH = g.h() - 4;
+        int thumbH = Math.max(12, (int) (trackH * Math.max(0.25f,
+                (float) trackH / (float) (trackH + dropdownMaxScroll()))));
+        int thumbY = trackTop + (int) ((trackH - thumbH)
+                * ((float) dropdownScroll / dropdownMaxScroll()));
+        return new DropBar(trackTop, trackH, thumbY, thumbH);
     }
 
     private void openDropdown() {
@@ -535,7 +549,17 @@ public final class OpenLogsConfigScreen extends Screen {
             List<DropEntry> entries = dropdownEntries();
             if (mx >= g.x() && mx < g.x() + g.w() && my >= g.y() && my < g.y() + g.h()) {
                 boolean overBar = dropdownMaxScroll() > 0 && mx >= g.x() + g.w() - 9;
-                if (!overBar && my >= g.listTop()) {
+                if (overBar && event.button() == 1) {
+                    DropBar bar = dropBar();
+                    if (my >= bar.thumbY() && my < bar.thumbY() + bar.thumbH()) {
+                        dropdownDragging = true;
+                        dropdownDragOffset = my - bar.thumbY();
+                    } else {
+                        dropdownDragging = true;
+                        dropdownDragOffset = bar.thumbH() / 2;
+                        dragDropdownTo(my);
+                    }
+                } else if (!overBar && my >= g.listTop()) {
                     int row = (my - g.listTop()) / DROP_ROW_H;
                     if (row >= 0 && row < g.rows()) {
                         int idx = dropdownScroll / DROP_ROW_H + row;
@@ -558,6 +582,29 @@ public final class OpenLogsConfigScreen extends Screen {
             this.setFocused(null);
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (dropdownDragging) {
+            dragDropdownTo((int) event.y());
+            return true;
+        }
+        return super.mouseDragged(event, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        dropdownDragging = false;
+        return super.mouseReleased(event);
+    }
+
+    private void dragDropdownTo(int my) {
+        DropBar bar = dropBar();
+        int grabY = my - dropdownDragOffset - bar.trackTop();
+        int usable = Math.max(1, bar.trackH() - bar.thumbH());
+        int target = Math.round(grabY * (float) dropdownMaxScroll() / usable);
+        dropdownScroll = Math.clamp(target, 0, dropdownMaxScroll());
     }
 
     private boolean overBox(EditBox box, double px, double py) {
